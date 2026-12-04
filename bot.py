@@ -293,6 +293,28 @@ async def cleanup_cooldown_cache():
             del last_notification[k]
         logger.info(f"Cooldown cache: {len(stale_keys)} entradas antiguas eliminadas.")
 
+def build_voice_notification(member: discord.Member, channel: discord.abc.GuildChannel):
+    """Construye el texto del DM con mencion nativa y el boton de enlace interno al canal."""
+    canal_url = f"https://discord.com/channels/{member.guild.id}/{channel.id}"
+    mensaje = (
+        f"Aviso de conexion\n"
+        f"**{member.name}** entro a <#{channel.id}> en **{member.guild.name}**"
+    )
+
+    label = f"Ir a {channel.name}"
+    if len(label) > 80:
+        label = label[:77] + "..."
+
+    view = discord.ui.View(timeout=None)
+    view.add_item(
+        discord.ui.Button(
+            style=discord.ButtonStyle.link,
+            label=label,
+            url=canal_url,
+        )
+    )
+    return mensaje, view
+
 # --- NOTIFICACION POR MD ---
 @bot.event
 async def on_voice_state_update(member, before, after):
@@ -317,12 +339,8 @@ async def on_voice_state_update(member, before, after):
             #       en produccion. El cooldown se registra solo si el envio fue exitoso.
             try:
                 user = await bot.fetch_user(int(notifier_id))
-                canal_url = f"https://discord.com/channels/{member.guild.id}/{after.channel.id}"
-                mensaje = (
-                    f"Aviso de conexion\n"
-                    f"**{member.name}** entro a [{after.channel.name}]({canal_url}) en **{member.guild.name}**"
-                )
-                await user.send(mensaje)
+                mensaje, view = build_voice_notification(member, after.channel)
+                await user.send(mensaje, view=view)
                 last_notification[key] = now  # Solo se registra si el envio fue exitoso
             except discord.Forbidden:
                 logger.warning(
